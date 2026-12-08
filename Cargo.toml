@@ -8,3 +8,7 @@ description = "SigmaOS keyboard-navigation component - localization"
 [lib]
 name = "keyboard_navigation"
 path = "src/lib.rs"
+
+[[bin]]
+name = "SigmaOS-keyboard-navigation"
+path = "src/main.rs"

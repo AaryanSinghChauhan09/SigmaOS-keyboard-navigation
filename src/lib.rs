@@ -1,240 +1,150 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-keyboard-navigation: keyboard navigation component model.
+//! SigmaOS-keyboard-navigation — keyboard layout & navigation audit.
 //!
-//! Real implementation: navigations, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Reads /etc/default/keyboard, `setxkbmap -query`, and XKB
+//! rules dirs; reports layout, model, options, and checks
+//! navigation-relevant options (ctrl:swapcaps, etc.).
 
-use std::collections::BTreeMap;
-use std::fmt;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Navigation {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub detail: String,
+/// Parsed keyboard configuration.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KbdConfig {
+    pub model: String,
+    pub layout: Vec<String>,
+    pub variant: Vec<String>,
+    pub options: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
-}
-
-#[derive(Debug)]
-pub enum KeyboardNavigationError {
-    EmptyNavigationName,
-    DuplicateNavigation(String),
-    EmptyEventSubject,
-    Io(std::io::Error),
-    CorruptLine(usize),
-}
-
-impl fmt::Display for KeyboardNavigationError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyNavigationName => write!(f, "navigation name must not be empty"),
-            Self::DuplicateNavigation(id) => write!(f, "duplicate navigation {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
-            Self::Io(e) => write!(f, "io error: {e}"),
-            Self::CorruptLine(n) => write!(f, "corrupt store line {n}"),
+/// Parse /etc/default/keyboard (KEY="value" lines).
+pub fn parse_keyboard_conf(text: &str) -> KbdConfig {
+    let mut c = KbdConfig::default();
+    for l in text.lines() {
+        let l = l.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
         }
-    }
-}
-
-impl std::error::Error for KeyboardNavigationError {}
-
-pub struct KeyboardNavigation {
-    pub name: String,
-    navigations: BTreeMap<String, Navigation>,
-    events: BTreeMap<String, Event>,
-}
-
-impl KeyboardNavigation {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            navigations: BTreeMap::new(),
-            events: BTreeMap::new(),
-        }
-    }
-
-    pub fn add_navigation(&mut self, item: Navigation) -> Result<(), KeyboardNavigationError> {
-        if item.name.trim().is_empty() {
-            return Err(KeyboardNavigationError::EmptyNavigationName);
-        }
-        let id = item.id.clone();
-        if self.navigations.contains_key(&id) {
-            return Err(KeyboardNavigationError::DuplicateNavigation(id.clone()));
-        }
-        self.navigations.insert(id, item);
-        Ok(())
-    }
-
-    pub fn navigation_count(&self) -> usize {
-        self.navigations.len()
-    }
-
-    pub fn get_navigation(&self, id: &str) -> Option<&Navigation> {
-        self.navigations.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), KeyboardNavigationError> {
-        if event.subject.trim().is_empty() {
-            return Err(KeyboardNavigationError::EmptyEventSubject);
-        }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
-    }
-
-    pub fn event_count(&self) -> usize {
-        self.events.len()
-    }
-
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
-    }
-    /// Iterate all items in deterministic (id-sorted) order.
-    pub fn navigations(&self) -> impl Iterator<Item = &Navigation> {
-        self.navigations.values()
-    }
-
-    /// Iterate all events in deterministic (id-sorted) order.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.values()
-    }
-
-    /// Persist items and events to `path` in a tab-separated text format.
-    /// Field tabs/newlines are flattened to spaces on write.
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut out = String::new();
-        for it in self.navigations.values() {
-            out.push_str(&format!(
-                "M\t{}\t{}\t{}\t{}\n",
-                flat(&it.id),
-                flat(&it.name),
-                flat(&it.kind),
-                flat(&it.detail)
-            ));
-        }
-        for e in self.events.values() {
-            out.push_str(&format!(
-                "E\t{}\t{}\t{}\t{}\n",
-                flat(&e.id),
-                flat(&e.subject),
-                flat(&e.detail),
-                e.timestamp
-            ));
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, out)
-    }
-
-    /// Load items and events previously written by `save_to`.
-    /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, KeyboardNavigationError> {
-        let mut store = Self::new("default");
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(KeyboardNavigationError::Io(e)),
+        let Some((k, v)) = l.split_once('=') else {
+            continue;
         };
-        for (lineno, line) in text.lines().enumerate() {
-            let bad = || KeyboardNavigationError::CorruptLine(lineno + 1);
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["M", id, name, kind, detail] => {
-                    store
-                        .add_navigation(Navigation {
-                            id: (*id).into(),
-                            name: (*name).into(),
-                            kind: (*kind).into(),
-                            detail: (*detail).into(),
-                        })
-                        .map_err(|_| bad())?;
-                }
-                ["E", id, subject, detail, ts] => {
-                    let timestamp = ts.parse::<u64>().map_err(|_| bad())?;
-                    store
-                        .add_event(Event {
-                            id: (*id).into(),
-                            subject: (*subject).into(),
-                            detail: (*detail).into(),
-                            timestamp,
-                        })
-                        .map_err(|_| bad())?;
-                }
-                _ => return Err(bad()),
+        let v = v.trim().trim_matches('"').to_string();
+        match k.trim() {
+            "XKBMODEL" => c.model = v,
+            "XKBLAYOUT" => c.layout = v.split(',').map(str::to_string).collect(),
+            "XKBVARIANT" => c.variant = v.split(',').map(str::to_string).collect(),
+            "XKBOPTIONS" => {
+                c.options = v
+                    .split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect()
             }
+            _ => {}
         }
-        Ok(store)
     }
+    c
+}
+
+/// Parse `setxkbmap -query` output.
+pub fn parse_setxkbmap(text: &str) -> KbdConfig {
+    let mut c = KbdConfig::default();
+    for l in text.lines() {
+        let Some((k, v)) = l.split_once(':') else {
+            continue;
+        };
+        let v = v.trim();
+        match k.trim() {
+            "model" => c.model = v.to_string(),
+            "layout" => c.layout = v.split(',').map(|s| s.trim().to_string()).collect(),
+            "variant" => c.variant = v.split(',').map(|s| s.trim().to_string()).collect(),
+            "options" => {
+                c.options = v
+                    .split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.trim().to_string())
+                    .collect()
+            }
+            _ => {}
+        }
+    }
+    c
+}
+
+/// Navigation-relevant XKB options we recognize.
+pub const NAV_OPTIONS: &[&str] = &[
+    "ctrl:swapcaps",
+    "ctrl:nocaps",
+    "caps:escape",
+    "caps:backspace",
+    "compose:rctrl",
+    "compose:menu",
+    "grp:alt_shift_toggle",
+    "grp:ctrl_shift_toggle",
+    "grp:win_space_toggle",
+    "grp:caps_toggle",
+    "lv3:ralt_switch",
+    "lv3:menu_switch",
+    "misc:typo",
+    "terminate:ctrl_alt_bksp",
+    "terminate:ctrl_alt_del",
+];
+
+/// Findings for accessibility/navigation.
+pub fn findings(cfg: &KbdConfig) -> Vec<String> {
+    let mut f = Vec::new();
+    if cfg.layout.is_empty() {
+        f.push("no keyboard layout configured".into());
+    }
+    // flag useful nav options that are absent (informational)
+    let has_swapcaps = cfg
+        .options
+        .iter()
+        .any(|o| o == "ctrl:swapcaps" || o == "ctrl:nocaps");
+    if !has_swapcaps {
+        f.push("no Ctrl-on-CapsLock option (ctrl:swapcaps/caps:escape) — harder navigation".into());
+    }
+    if !cfg.options.iter().any(|o| o.starts_with("grp:")) {
+        f.push("no layout-switch hotkey (grp:*) configured".into());
+    }
+    if cfg.model.is_empty() {
+        f.push("XKB model unset — defaults to pc101".into());
+    }
+    f
+}
+
+/// Effective config: prefer live setxkbmap, fall back to file.
+pub fn effective(file_cfg: &KbdConfig, live: Option<&KbdConfig>) -> KbdConfig {
+    live.cloned().unwrap_or_else(|| file_cfg.clone())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample_navigation(id: &str, name: &str) -> Navigation {
-        Navigation {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
-        }
+    #[test]
+    fn parse_debian_kbd() {
+        let c = parse_keyboard_conf("XKBMODEL=\"pc105\"\nXKBLAYOUT=\"us,de\"\nXKBVARIANT=\"\"\nXKBOPTIONS=\"grp:alt_shift_toggle,ctrl:swapcaps\"\n");
+        assert_eq!(c.model, "pc105");
+        assert_eq!(c.layout, vec!["us", "de"]);
+        assert_eq!(c.variant, vec![""]);
+        assert!(c.options.contains(&"ctrl:swapcaps".to_string()));
     }
 
     #[test]
-    fn test_create() {
-        let m = KeyboardNavigation::new("KeyboardNavigation");
-        assert_eq!(m.name, "KeyboardNavigation");
-        assert_eq!(m.navigation_count(), 0);
-        assert_eq!(m.event_count(), 0);
+    fn parse_query() {
+        let c = parse_setxkbmap("rules:      evdev\nmodel:      pc105\nlayout:     us,us\nvariant:    ,\noptions:    terminate:ctrl_alt_bksp\n");
+        assert_eq!(c.layout, vec!["us", "us"]);
+        assert_eq!(c.options, vec!["terminate:ctrl_alt_bksp"]);
     }
 
     #[test]
-    fn test_add_navigation() {
-        let mut m = KeyboardNavigation::new("KeyboardNavigation");
-        m.add_navigation(sample_navigation("a1", "Alpha")).unwrap();
-        assert_eq!(m.navigation_count(), 1);
-        assert!(m.get_navigation("a1").is_some());
-    }
-
-    #[test]
-    fn test_empty_name_rejected() {
-        let mut m = KeyboardNavigation::new("KeyboardNavigation");
-        assert!(m.add_navigation(sample_navigation("x", "   ")).is_err());
-    }
-
-    #[test]
-    fn test_duplicate_rejected() {
-        let mut m = KeyboardNavigation::new("KeyboardNavigation");
-        m.add_navigation(sample_navigation("x", "One")).unwrap();
-        assert!(m.add_navigation(sample_navigation("x", "Two")).is_err());
-    }
-
-    #[test]
-    fn test_event_validation() {
-        let mut m = KeyboardNavigation::new("KeyboardNavigation");
-        let bad = Event {
-            id: "e1".into(),
-            subject: "".into(),
-            detail: String::new(),
-            timestamp: 0,
+    fn findings_nav() {
+        let c = KbdConfig {
+            model: "pc105".into(),
+            layout: vec!["us".into()],
+            variant: vec![],
+            options: vec!["ctrl:swapcaps".into(), "grp:alt_shift_toggle".into()],
         };
-        assert!(m.add_event(bad).is_err());
-        let good = Event {
-            id: "e1".into(),
-            subject: "boot".into(),
-            detail: String::new(),
-            timestamp: 1,
-        };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+        let f = findings(&c);
+        assert!(f
+            .iter()
+            .all(|x| !x.contains("CapsLock") && !x.contains("hotkey")));
     }
 }
