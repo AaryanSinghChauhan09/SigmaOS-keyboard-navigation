@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-keyboard-navigation — keyboard layout & navigation audit.
 //!
 //! Reads /etc/default/keyboard, `setxkbmap -query`, and XKB

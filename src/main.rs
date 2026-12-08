@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use keyboard_navigation::*;
 
 fn main() {
