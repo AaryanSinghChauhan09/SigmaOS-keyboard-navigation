@@ -1,6 +1,6 @@
 ---
 name: sigmaos-keyboard-navigation-maintenance
-description: Maintain SigmaOS-keyboard-navigation (system): Keyboard Navigation
+description: "Maintain SigmaOS-keyboard-navigation (system): Keyboard Navigation"
 ---
 
 # SigmaOS-keyboard-navigation Maintenance & Parity Skill
