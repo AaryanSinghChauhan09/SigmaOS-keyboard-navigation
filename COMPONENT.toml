@@ -7,7 +7,7 @@ description = "Keyboard Navigation"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["SigmaOS-keyboard-navigation", "sigmaos-keyboard-navigation"]
 depends_on = []
 
 [maturity]
