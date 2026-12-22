@@ -4,7 +4,7 @@
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~173 non-empty LOC
 - **Tests:** `tests/` present
-- **Provides:** `component`
+- **Provides:** `SigmaOS-keyboard-navigation`, `sigmaos-keyboard-navigation`
 
 ## Next milestone
 
