@@ -1,6 +1,6 @@
 # SigmaOS-keyboard-navigation
 
-- **Description:** Keyboard Navigation
+- **Description:** Keyboard layout & navigation audit.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~173 non-empty LOC
 - **Tests:** `tests/` present

@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Keyboard Navigation
+- **Description:** Keyboard layout & navigation audit.
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-keyboard-navigation` · Version `0.1.0` · Kind `localization` · Category `Localization`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

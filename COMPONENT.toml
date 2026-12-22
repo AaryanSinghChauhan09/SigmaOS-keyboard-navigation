@@ -3,7 +3,7 @@ name = "SigmaOS-keyboard-navigation"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Keyboard Navigation"
+description = "Keyboard layout & navigation audit."
 upstream = []
 
 [contract]

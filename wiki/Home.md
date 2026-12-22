@@ -1,10 +1,10 @@
 # SigmaOS-keyboard-navigation
 
-Keyboard Navigation
+Keyboard layout & navigation audit.
 
 ## Overview
 
-`SigmaOS-keyboard-navigation` — Keyboard Navigation. It follows the fleet-wide
+`SigmaOS-keyboard-navigation` — Keyboard layout & navigation audit.. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

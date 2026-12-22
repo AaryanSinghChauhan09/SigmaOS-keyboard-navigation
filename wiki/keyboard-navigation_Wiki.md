@@ -1,6 +1,6 @@
 # SigmaOS-keyboard-navigation Component Wiki
 
-Keyboard Navigation
+Keyboard layout & navigation audit.
 
 ## Component contract
 
