@@ -4,7 +4,7 @@ Keyboard Navigation
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `SigmaOS-keyboard-navigation`, `sigmaos-keyboard-navigation`
 - **Maturity:** Implemented
 - **Language:** rust
 
