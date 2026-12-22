@@ -18,7 +18,7 @@
 
 ## 2. Connection Status (SigmaOS Fleet Interconnectivity)
 
-- **Provides:** `SigmaOS-keyboard-navigation`, `sigmaos-keyboard-navigation`
+- **Provides:** SigmaOS-keyboard-navigation, sigmaos-keyboard-navigation
 - **Consolidation / Suite Status:** Standalone (not part of a consolidated suite in `CONSOLIDATION.toml`)
 - **Fleet Control Plane (`SigmaOS`):** `tools-sigmaos.sh` Present · `AGENTS.md` Present · `COMPONENTS.toml` Registered
 - **GitHub Wiki Staging (`wiki/`):** Present (WARNING: contains unreplaced `$comp` placeholder)
